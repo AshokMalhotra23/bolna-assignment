@@ -1,0 +1,31 @@
+services:
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://bolna:bolna@db:5432/bolna
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: bolna
+      POSTGRES_PASSWORD: bolna
+      POSTGRES_DB: bolna
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/001_initial.sql:/docker-entrypoint-initdb.d/001_initial.sql:ro
+    healthcheck:
+      # Force TCP: the temporary server used for initialization listens only on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bolna", "-d", "bolna"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres_data:

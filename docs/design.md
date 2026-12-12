@@ -8,14 +8,14 @@ Accept call status webhooks and return the current state of a call. Delivery can
 
 - `call_id` identifies one call lifecycle in the service's input namespace. A new call attempt gets a new `call_id`. The brief does not include a provider or account ID; a multi-provider integration would need to define how it namespaces IDs.
 - An `event_id` is unique **within a call**. A retry keeps the same `(call_id, event_id)` and payload. If the same key arrives with a different valid payload, the first accepted payload stands; a correction must have a new event ID.
-- Webhook timestamps describe when events occurred, not when the service received them. Require an ISO 8601 timestamp with an explicit time zone and compare timestamps as instants.
+- Webhook timestamps describe when events occurred, not when the service received them. Require a timestamp in `YYYY-MM-DDTHH:MM:SS[.ffffff](Z|±HH:MM)` form (one to six fractional digits if provided) and compare timestamps as instants.
 - Earlier lifecycle stages may be missing. A `completed` event can be the first event we see, and a non-terminal event cannot reopen a terminal call.
 
 ## HTTP API
 
 | Endpoint | Contract |
 | --- | --- |
-| `POST /webhooks/call-events` | Accepts non-empty string IDs `call_id` and `event_id`, one of the five statuses below, a timezone-aware `timestamp` string, and optional object-valued `metadata` (defaults to `{}`). Returns `200 OK` with `{"received": true}` after the database transaction commits, including for duplicates. Invalid input returns `422`. A write failure is not acknowledged as success. |
+| `POST /webhooks/call-events` | Accepts string IDs `call_id` and `event_id` (1–255 characters, no NUL bytes; `call_id` is a single URL segment other than `.` or `..`), one of the five statuses below, a timezone-aware `timestamp` string, and optional object-valued `metadata` (defaults to `{}`). Returns `200 OK` with `{"received": true}` after the database transaction commits, including for duplicates. Invalid input returns `422`. A write failure is not acknowledged as success. |
 | `GET /calls/{call_id}` | Returns `200 OK` with `call_id`, `event_id`, `status`, `timestamp`, and `metadata` from the winning event. Returns `404 Not Found` if the call is unknown. |
 
 `GET` exposes the winning event's timestamp, not the arrival time or the time the row was last updated. Metadata is taken from that event, not merged across events.
@@ -45,11 +45,11 @@ Compare events for the same call in this order:
 
 For example, if `completed` arrives before `in-progress`, keep `completed` even if `in-progress` has a later timestamp. Save both distinct events. A retry of either event creates no additional row.
 
-## Implementation and test plan
+## Implementation and verification
 
-- Keep FastAPI request validation and HTTP responses separate from the PostgreSQL queries. Use synchronous Psycopg 3 and explicit SQL so the transaction and conditional upsert are visible in one place. Keep the ordering rule in the write path rather than implementing a second version in the HTTP layer.
-- Add an initial SQL schema and a Docker Compose setup for the app and PostgreSQL. The intended local startup command is `docker compose up --build`. Document setup and sample requests in the README once implemented.
-- Test against PostgreSQL: replay the same event; reuse an event ID on a different call; send conflicting lifecycle stages in both arrival orders; and verify that equal-rank events are resolved by timestamp, then event ID. These tests should exercise the real constraints and the conditional upsert.
+- `app/main.py` handles HTTP and `app/models.py` validates the payload. `app/repository.py` uses synchronous Psycopg 3 and explicit SQL so the transaction and conditional upsert are visible in one place. The HTTP layer does not implement a second version of the ordering rule.
+- Docker Compose starts the API and PostgreSQL with `docker compose up --build`. On a fresh volume PostgreSQL applies `db/001_initial.sql` before the API starts.
+- The integration tests exercise the real constraints and conditional upsert. They cover retries, shared event IDs across calls, both delivery orders, tie-breakers, concurrent delivery, and a rollback followed by a successful retry.
 
 ## Known gap and next improvement
 

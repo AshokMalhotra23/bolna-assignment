@@ -55,6 +55,8 @@ TEST_DATABASE_URL=postgresql://bolna:bolna@127.0.0.1:5433/bolna uv run --locked 
 
 The integration tests apply the real schema in a temporary PostgreSQL schema per test. You can point `TEST_DATABASE_URL` at another local test database if the user has permission to create schemas there.
 
-## Known gaps
+## Known gaps and what I'd do with more time
 
-This is a local demo: it accepts unsigned webhooks and retains event history indefinitely. With more time, the first improvement would be to verify provider signatures before accepting a webhook so outsiders cannot fabricate call status changes.
+This is a local demo: it accepts unsigned webhooks and retains event history indefinitely. Verify provider signatures before exposing it publicly.
+
+**What I'd do differently:** Replace the per-request PostgreSQL connections with a bounded connection pool, then load-test bursts across many calls and bursts targeting one call. The first tests connection capacity; the second exposes contention on the same call row. The current concurrency test checks correctness, not throughput or latency under load.

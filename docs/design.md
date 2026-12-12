@@ -51,6 +51,8 @@ For example, if `completed` arrives before `in-progress`, keep `completed` even 
 - Docker Compose starts the API and PostgreSQL with `docker compose up --build`. On a fresh volume PostgreSQL applies `db/001_initial.sql` before the API starts.
 - The integration tests exercise the real constraints and conditional upsert. They cover retries, shared event IDs across calls, both delivery orders, tie-breakers, concurrent delivery, and a rollback followed by a successful retry.
 
-## Known gap and next improvement
+## Known gaps and next improvement
 
 The local service will accept unsigned sample webhooks. Before exposing it publicly, verify provider signatures against the raw request body so an unauthenticated sender cannot manufacture call status updates.
+
+Each request that accesses PostgreSQL opens a new connection. The concurrency test checks correctness for a small burst, not capacity. With more time, use a bounded connection pool and measure throughput, latency, and errors under bursts across distinct calls and bursts concentrated on one call, where updates still contend for the same row.
